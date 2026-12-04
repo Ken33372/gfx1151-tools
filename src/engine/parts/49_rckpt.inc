@@ -449,8 +449,8 @@ void scale_for_slots(int nslots, int pool_seqs) {
 void prewarm(bool with_mtp) {
   if (!g_on) return;
   const int nqsa = g_cfg.layers / 4, ngdn = g_cfg.layers - nqsa;
-  std::vector<size_t> sizes = {(size_t)ngdn * 48 * 128 * 128, (size_t)ngdn * 3 * 10240,
-                               9 * 10240, (size_t)nqsa * 512};
+  std::vector<size_t> sizes = {(size_t)ngdn * g_cfg.gdn_hv * 128 * 128, (size_t)ngdn * 3 * g_cfg.gdn_nqkv(),
+                               9 * (size_t)g_cfg.rb(), (size_t)nqsa * g_cfg.qsa_kv()};
   if (with_mtp) {
     sizes.push_back((size_t)g_cfg.branches * g_cfg.d);
     sizes.push_back(4 * 128);
@@ -550,7 +550,7 @@ static bool save_impl(GpuModel& m, const std::vector<int>& toks, bool mtp,
   auto ck = std::make_unique<Ck>();
   ck->pos = m.pos;
   ck->ringpos = m.ple_ringpos;
-  const size_t s_cnt = (size_t)ngdn * 48 * 128 * 128;
+  const size_t s_cnt = (size_t)ngdn * g_cfg.gdn_hv * 128 * 128;
   bool s_ok = false;
   if (pre_s && pre_s->size() == s_cnt) {
     ck->s = std::move(*pre_s);
@@ -559,9 +559,9 @@ static bool save_impl(GpuModel& m, const std::vector<int>& toks, bool mtp,
     s_ok = d2h(ck->s, m.d_S, s_cnt);
   }
   const bool ok = s_ok &&
-                  d2h(ck->convst, m.d_convst, (size_t)ngdn * 3 * 10240) &&
-                  d2h(ck->ring, m.d_ring, 9 * 10240) &&
-                  d2h(ck->iraw, m.d_iraw, (size_t)nqsa * 512);
+                  d2h(ck->convst, m.d_convst, (size_t)ngdn * 3 * g_cfg.gdn_nqkv()) &&
+                  d2h(ck->ring, m.d_ring, 9 * (size_t)g_cfg.rb()) &&
+                  d2h(ck->iraw, m.d_iraw, (size_t)nqsa * g_cfg.qsa_kv());
   if (!ok) {
     cleanup_upward(node);
     return false;
@@ -610,10 +610,10 @@ bool fill_temp(GpuModel& m, int cut_pos, bool mtp, PinBuf&& pre_s, Ck& ck) {
   ck.pos = cut_pos;
   ck.ringpos = m.ple_ringpos;
   ck.s = std::move(pre_s);
-  if (ck.s.size() != (size_t)ngdn * 48 * 128 * 128) return false;
-  if (!d2h(ck.convst, m.d_convst, (size_t)ngdn * 3 * 10240) ||
-      !d2h(ck.ring, m.d_ring, 9 * 10240) ||
-      !d2h(ck.iraw, m.d_iraw, (size_t)nqsa * 512))
+  if (ck.s.size() != (size_t)ngdn * g_cfg.gdn_hv * 128 * 128) return false;
+  if (!d2h(ck.convst, m.d_convst, (size_t)ngdn * 3 * g_cfg.gdn_nqkv()) ||
+      !d2h(ck.ring, m.d_ring, 9 * (size_t)g_cfg.rb()) ||
+      !d2h(ck.iraw, m.d_iraw, (size_t)nqsa * g_cfg.qsa_kv()))
     return false;
   if (mtp_ok) {
     ck.mtp_ok = d2h(ck.mR, m.d_R, (size_t)g_cfg.branches * g_cfg.d);
