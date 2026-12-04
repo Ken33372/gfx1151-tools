@@ -9127,10 +9127,10 @@ struct GpuModel {
     for (int s = 0; s < nseg; s++) {
       const int lastrow = voffs[s] + Ps[s] - 1;
       if (gr_bf16)
-        launch_k_bf16_to_f32((10240 + 255) / 256, 1, 1, 256, 0, (const uint16_t*)d_Rb + (size_t)lastrow * 10240, slot_d_R(sl[s]), 10240, g_str);
+        launch_k_bf16_to_f32((g_cfg.rb() + 255) / 256, 1, 1, 256, 0, (const uint16_t*)d_Rb + (size_t)lastrow * g_cfg.rb(), slot_d_R(sl[s]), g_cfg.rb(), g_str);
       else
-        CK(hipMemcpyAsync(slot_d_R(sl[s]), d_Rb + (size_t)lastrow * 10240,
-                          10240 * 4, hipMemcpyDeviceToDevice, g_str));
+        CK(hipMemcpyAsync(slot_d_R(sl[s]), d_Rb + (size_t)lastrow * g_cfg.rb(),
+                          (size_t)g_cfg.rb() * 4, hipMemcpyDeviceToDevice, g_str));
       int& p = slot_pos(sl[s]);
       int& rp = slot_ple_ringpos(sl[s]);
       p = bases[s] + Ps[s];
@@ -13453,9 +13453,9 @@ struct GpuModel {
         enq_layer_b(l, P, fuse_prev, flush_mlp, base, d_vbase, false);
       }
       if (gr_bf16)
-        launch_k_bf16_to_f32((10240 + 255) / 256, 1, 1, 256, 0, (const uint16_t*)d_Rb + (size_t)(P - 1) * 10240, d_R, 10240, cap);
+        launch_k_bf16_to_f32((g_cfg.rb() + 255) / 256, 1, 1, 256, 0, (const uint16_t*)d_Rb + (size_t)(P - 1) * g_cfg.rb(), d_R, g_cfg.rb(), cap);
       else
-        CK(hipMemcpyAsync(d_R, d_Rb + (size_t)(P - 1) * 10240, 10240 * 4,
+        CK(hipMemcpyAsync(d_R, d_Rb + (size_t)(P - 1) * g_cfg.rb(), (size_t)g_cfg.rb() * 4,
                           hipMemcpyDeviceToDevice, cap));
       batch_logits_device(P);
       ok = end_seg();
