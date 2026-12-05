@@ -295,7 +295,9 @@ void apply_chat_template_metadata(const std::string& line) {
         if (weights != "gguf") throw std::runtime_error("unknown weights kind '" + weights + "'");
         g_chat_template_gguf = true;
         g_chat_template_source = meta.value("chat_template", "");
-        const std::string model = svcconf::trim(meta.value("model", ""));
+        // GGUF general.name 常带空格（如 "Qwen4 35B A3B"）；对外模型 id 统一用连字符。
+        std::string model = svcconf::trim(meta.value("model", ""));
+        std::replace(model.begin(), model.end(), ' ', '-');
         if (!model.empty()) g_detected_model = model;
         if (g_chat_template_source.empty()) {
             g_chat_template_error =

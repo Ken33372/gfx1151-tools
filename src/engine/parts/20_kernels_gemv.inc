@@ -1830,28 +1830,35 @@ __global__ void k_gdn_rowsave(const float* __restrict__ convb, const float* __re
   if (t >= P) return;
   const int nqkv = 4096 + hv * 128;
   const int kv4 = (2048 + hv * 128) / 4;
+  const int off_g = kv4 * 4;  // k|v end: runtime layout (8192 at hv=48)
   const float* src = convb + (size_t)t * nqkv + 2048;
   float* d = dst + (size_t)t * rs;
   for (int c = threadIdx.x; c < kv4; c += blockDim.x)  // k|v as float4
     *(float4*)(d + c * 4) = *(const float4*)(src + c * 4);
   if (threadIdx.x < hv) {
-    d[8192 + threadIdx.x] = g48[t * hv + threadIdx.x];
-    d[8240 + threadIdx.x] = b48[t * hv + threadIdx.x];
+    d[off_g + threadIdx.x] = g48[t * hv + threadIdx.x];
+    d[off_g + hv + threadIdx.x] = b48[t * hv + threadIdx.x];
   }
 }
 // Install the state after the first n committed rows: grid (hv, ngdn), rows
 // at rows + t*rs + gi*kGdnRowF, S layer gi at S + gi*hv*128*128.
 __global__ void k_gdn_commit(const float* __restrict__ rows, size_t rs, float* S, int n) {
   const int gi = blockIdx.y;
-  const float* r = rows + (size_t)gi * kGdnRowF;
-  gdn_rec_body<false, true>(blockIdx.x, nullptr, r, r + 2048, rs, r + 8192, r + 8240, (int)rs,
+  const size_t row_f = rs / gridDim.y;
+  const int off_g = 2048 + gridDim.x * 128;
+  const float* r = rows + (size_t)gi * row_f;
+  gdn_rec_body<false, true>(blockIdx.x, nullptr, r, r + 2048, rs, r + off_g,
+                            r + off_g + gridDim.x, (int)rs,
                             S + (size_t)gi * gridDim.x * 128 * 128, nullptr, n);
 }
 __global__ void k_gdn_commit_bf16(const float* __restrict__ rows, size_t rs, uint16_t* S, int n) {
   const int gi = blockIdx.y;
-  const float* r = rows + (size_t)gi * kGdnRowF;
-  gdn_rec_body<false, true, uint16_t>(blockIdx.x, nullptr, r, r + 2048, rs, r + 8192, r + 8240,
-                                      (int)rs, S + (size_t)gi * gridDim.x * 128 * 128, nullptr, n);
+  const size_t row_f = rs / gridDim.y;
+  const int off_g = 2048 + gridDim.x * 128;
+  const float* r = rows + (size_t)gi * row_f;
+  gdn_rec_body<false, true, uint16_t>(blockIdx.x, nullptr, r, r + 2048, rs, r + off_g,
+                                      r + off_g + gridDim.x, (int)rs,
+                                      S + (size_t)gi * gridDim.x * 128 * 128, nullptr, n);
 }
 
 // --- indexer proj snapshot: keep every verify row's raw ring value (the
